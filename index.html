@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Barcode Scanner</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f0f4f8;min-height:100vh}
+.header{background:linear-gradient(135deg,#1a73e8,#0d47a1);color:#fff;padding:18px 16px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.header h1{font-size:20px;font-weight:700}
+.header p{font-size:12px;opacity:.85;margin-top:4px}
+.container{padding:16px;max-width:480px;margin:0 auto}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.card-title{font-size:13px;font-weight:600;color:#444;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.step-badge{background:#1a73e8;color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.step-badge.done{background:#34a853}
+input,select{width:100%;padding:11px 13px;border:1.5px solid #ddd;border-radius:10px;font-size:14px;margin:6px 0;outline:none;transition:border .2s}
+input:focus,select:focus{border-color:#1a73e8}
+.btn{display:block;width:100%;padding:13px;border:none;border-radius:10px;font-size:15px;cursor:pointer;margin-top:8px;font-weight:600;transition:all .15s}
+.btn-blue{background:#1a73e8;color:#fff}
+.btn-red{background:#ea4335;color:#fff}
+.btn-green{background:#34a853;color:#fff}
+.btn-orange{background:#f57c00;color:#fff}
+.btn-gray{background:#f1f3f4;color:#333}
+video{width:100%;border-radius:10px;background:#000;display:block;margin:8px 0}
+.result{padding:14px;border-radius:10px;margin-top:10px;font-size:14px;font-weight:600;text-align:center;line-height:1.6}
+.result.ok{background:#e6f4ea;color:#137333;border:1.5px solid #34a853}
+.result.err{background:#fce8e6;color:#c5221f;border:1.5px solid #ea4335}
+.result.loading{background:#e8f0fe;color:#1a73e8;border:1.5px solid #1a73e8}
+.result.confirm{background:#fff8e1;color:#f57c00;border:2px solid #f57c00}
+.log-item{padding:10px 0;border-bottom:1px solid #f0f0f0;font-size:13px}
+.log-item:last-child{border-bottom:none}
+.log-name{font-weight:600;color:#333}
+.log-sub{color:#777;font-size:12px;margin-top:2px}
+.empty{text-align:center;color:#999;font-size:13px;padding:16px}
+.selected-box{background:#e8f0fe;border:1.5px solid #1a73e8;border-radius:10px;padding:12px;margin:8px 0}
+.pname{font-weight:600;color:#1a73e8;font-size:14px}
+.pmodel{color:#555;font-size:12px;margin-top:3px}
+.badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.badge.blue{background:#e8f0fe;color:#1a73e8}
+.badge.orange{background:#fff3e0;color:#e65100}
+#scanBox{border:2px dashed #1a73e8;border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;background:#f8fbff}
+#scanBox p{font-size:14px;font-weight:600;color:#1a73e8}
+#scanBox small{font-size:12px;color:#888}
+.scan-line{position:absolute;left:0;right:0;height:3px;background:rgba(26,115,232,.8);animation:scan 1.5s linear infinite;box-shadow:0 0 6px rgba(26,115,232,.5)}
+@keyframes scan{0%{top:5%}100%{top:95%}}
+.video-wrap{position:relative;overflow:hidden;border-radius:10px}
+.confirm-box{background:#fff8e1;border:2px solid #f57c00;border-radius:12px;padding:16px;margin-top:12px;text-align:center}
+.confirm-box .bc-number{font-size:22px;font-weight:700;color:#333;letter-spacing:2px;margin:8px 0}
+.confirm-box .bc-label{font-size:12px;color:#777;margin-bottom:4px}
+.confirm-box .product-label{font-size:13px;color:#1a73e8;font-weight:600;margin-bottom:12px}
+.confirm-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>📦 Barcode Assignment</h1>
+  <p>Select product → Scan → Confirm → Saved to Sheet</p>
+</div>
+<div class="container">
+
+  <!-- Step 1: Load -->
+  <div class="card">
+    <div class="card-title"><span class="step-badge" id="badge1">1</span> Load Products</div>
+    <button class="btn btn-blue" onclick="loadProducts()" id="loadBtn">Load all products from sheet</button>
+    <div id="loadStatus" style="display:none;font-size:13px;color:#666;margin-top:8px;text-align:center"></div>
+    <input type="text" id="searchBox" placeholder="🔍 Search by model or name..." oninput="filterList()" style="display:none;margin-top:8px">
+    <div id="countLabel" style="display:none;font-size:12px;color:#777;margin-top:2px"></div>
+    <select id="productList" size="6" style="display:none;margin-top:4px;height:150px" onchange="pickProduct()"></select>
+  </div>
+
+  <!-- Step 2: Select -->
+  <div class="card" id="step2Card" style="opacity:.4;pointer-events:none">
+    <div class="card-title"><span class="step-badge" id="badge2">2</span> Selected Product</div>
+    <div id="noSelection" class="empty">Search and select a product above first</div>
+    <div id="selectionBox" style="display:none">
+      <div class="selected-box">
+        <div class="pname" id="selName"></div>
+        <div class="pmodel" id="selModel"></div>
+        <div style="margin-top:6px" id="selBarcodeInfo"></div>
+      </div>
+      <button class="btn btn-gray" onclick="clearSelection()" style="margin-top:4px">✕ Clear selection</button>
+    </div>
+  </div>
+
+  <!-- Step 3: Scan -->
+  <div class="card" id="step3Card" style="opacity:.4;pointer-events:none">
+    <div class="card-title"><span class="step-badge" id="badge3">3</span> Scan Barcode</div>
+    <div id="scanBox" onclick="startCamera()">
+      <p>📷 Tap to open camera</p>
+      <small>Point at product barcode — scan pauses for confirmation</small>
+    </div>
+    <div id="videoWrap" style="display:none">
+      <div class="video-wrap">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="scan-line"></div>
+      </div>
+      <p style="text-align:center;font-size:12px;color:#1a73e8;font-weight:600;margin:6px 0">📡 Scanning... hold steady</p>
+      <button class="btn btn-red" onclick="stopCamera()">✕ Stop camera</button>
+    </div>
+
+    <!-- Confirm Box — shown after scan detected -->
+    <div id="confirmBox" style="display:none">
+      <div class="confirm-box">
+        <div class="bc-label">SCANNED BARCODE</div>
+        <div class="bc-number" id="scannedCode"></div>
+        <div class="product-label" id="confirmProduct"></div>
+        <div class="bc-label">Is this correct?</div>
+        <div class="confirm-buttons">
+          <button class="btn btn-green" onclick="confirmSave()">✅ Confirm & Save</button>
+          <button class="btn btn-red" onclick="retryScann()">🔄 Rescan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manual entry -->
+    <div style="margin-top:14px">
+      <label style="font-size:12px;color:#666;font-weight:600">OR ENTER BARCODE MANUALLY</label>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <input type="text" id="manualInput" placeholder="Type barcode number..." inputmode="numeric" style="margin:0;flex:1" onkeydown="if(event.key==='Enter')showConfirm(this.value)">
+        <button class="btn btn-orange" onclick="showConfirm(document.getElementById('manualInput').value)" style="width:auto;padding:0 16px;margin:0;font-size:13px;white-space:nowrap">Preview</button>
+      </div>
+    </div>
+
+    <div id="resultBox" style="display:none"></div>
+  </div>
+
+  <!-- Log -->
+  <div class="card">
+    <div class="card-title" style="justify-content:space-between">
+      <span><span class="step-badge done">✓</span> Session Log</span>
+      <button onclick="clearLog()" style="background:none;border:none;color:#ea4335;font-size:13px;cursor:pointer;font-weight:600">Clear</button>
+    </div>
+    <div id="logList"><div class="empty">No scans yet this session</div></div>
+  </div>
+</div>
+
+<script>
+var WEB_APP_URL="https://script.google.com/macros/s/AKfycbyb_sPEMGCvvxL9n5o3gijfJ0cABqBu3C-yDDqFUAeLnjULxUEkkgvzb-vq5c8xjZNo/exec";
+var allProducts=[],filteredProducts=[],selected=null,sessionLog=[];
+var videoStream=null,scanInterval=null,pendingCode=null;
+
+function loadProducts(){
+  var btn=document.getElementById('loadBtn');
+  var st=document.getElementById('loadStatus');
+  btn.textContent='⏳ Loading...';btn.disabled=true;
+  st.style.display='block';st.textContent='Connecting to Google Sheet...';
+  fetch(WEB_APP_URL+'?action=getProducts')
+  .then(function(r){return r.json();})
+  .then(function(d){
+    if(d.products&&d.products.length){
+      allProducts=d.products;filteredProducts=allProducts;
+      btn.textContent='✓ '+allProducts.length+' products loaded';
+      btn.style.background='#34a853';st.style.display='none';
+      document.getElementById('badge1').className='step-badge done';
+      document.getElementById('badge1').textContent='✓';
+      document.getElementById('searchBox').style.display='block';
+      document.getElementById('productList').style.display='block';
+      document.getElementById('countLabel').style.display='block';
+      document.getElementById('step2Card').style.opacity='1';
+      document.getElementById('step2Card').style.pointerEvents='auto';
+      fillList(allProducts);
+    } else {
+      btn.textContent='Retry';btn.disabled=false;
+      st.textContent='❌ No products found.';
+    }
+  }).catch(function(){
+    btn.textContent='Retry';btn.disabled=false;
+    st.textContent='❌ Connection failed. Check internet.';
+  });
+}
+
+function fillList(arr){
+  var sel=document.getElementById('productList');
+  document.getElementById('countLabel').textContent=arr.length+' products';
+  sel.innerHTML=arr.map(function(p){
+    var idx=allProducts.indexOf(p);
+    var bc=p.barcode&&p.barcode.length>0;
+    return '<option value="'+idx+'">'+(bc?'✓ ':'')+p.model+' — '+p.name+'</option>';
+  }).join('');
+}
+
+function filterList(){
+  var q=document.getElementById('searchBox').value.toLowerCase().trim();
+  filteredProducts=q?allProducts.filter(function(p){
+    return p.model.toLowerCase().includes(q)||p.name.toLowerCase().includes(q);
+  }):allProducts;
+  fillList(filteredProducts);
+}
+
+function pickProduct(){
+  var sel=document.getElementById('productList');
+  var idx=parseInt(sel.value);
+  if(isNaN(idx))return;
+  selected=allProducts[idx];
+  document.getElementById('selName').textContent=selected.name;
+  document.getElementById('selModel').textContent='Model: '+selected.model+' · Row '+selected.row;
+  var bc=selected.barcode;
+  document.getElementById('selBarcodeInfo').innerHTML=bc
+    ?'<span class="badge orange">Has barcode: '+bc+'</span>'
+    :'<span class="badge blue">No barcode yet — scan below</span>';
+  document.getElementById('noSelection').style.display='none';
+  document.getElementById('selectionBox').style.display='block';
+  document.getElementById('step3Card').style.opacity='1';
+  document.getElementById('step3Card').style.pointerEvents='auto';
+  document.getElementById('badge2').className='step-badge done';
+  document.getElementById('badge2').textContent='✓';
+  document.getElementById('resultBox').style.display='none';
+  document.getElementById('confirmBox').style.display='none';
+}
+
+function clearSelection(){
+  selected=null;pendingCode=null;
+  document.getElementById('noSelection').style.display='block';
+  document.getElementById('selectionBox').style.display='none';
+  document.getElementById('step3Card').style.opacity='.4';
+  document.getElementById('step3Card').style.pointerEvents='none';
+  document.getElementById('badge2').className='step-badge';
+  document.getElementById('badge2').textContent='2';
+  document.getElementById('confirmBox').style.display='none';
+  document.getElementById('resultBox').style.display='none';
+}
+
+function startCamera(){
+  if(!selected){alert('Select a product first');return;}
+  document.getElementById('scanBox').style.display='none';
+  document.getElementById('videoWrap').style.display='block';
+  document.getElementById('confirmBox').style.display='none';
+  document.getElementById('resultBox').style.display='none';
+  navigator.mediaDevices.getUserMedia({
+    video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}
+  }).then(function(stream){
+    videoStream=stream;
+    var vid=document.getElementById('video');
+    vid.srcObject=stream;vid.play();
+    vid.onloadedmetadata=function(){
+      if('BarcodeDetector' in window){
+        var detector=new BarcodeDetector({formats:['ean_13','ean_8','code_128','upc_a','upc_e','code_39','qr_code']});
+        scanInterval=setInterval(function(){
+          if(vid.readyState===vid.HAVE_ENOUGH_DATA){
+            detector.detect(vid).then(function(barcodes){
+              if(barcodes.length>0){
+                clearInterval(scanInterval);scanInterval=null;
+                stopCamera();
+                showConfirm(barcodes[0].rawValue);
+              }
+            }).catch(function(){});
+          }
+        },400);
+      } else {
+        // Show hint for unsupported browsers
+        var hint=document.createElement('div');
+        hint.style.cssText='background:#fff3e0;color:#e65100;padding:10px;border-radius:8px;font-size:13px;text-align:center;margin-top:8px;font-weight:600';
+        hint.textContent='⚠️ Auto-scan not supported. Type barcode below and tap Preview.';
+        document.getElementById('videoWrap').appendChild(hint);
+      }
+    };
+  }).catch(function(e){
+    alert('Camera error: '+e.message);
+    document.getElementById('scanBox').style.display='block';
+    document.getElementById('videoWrap').style.display='none';
+  });
+}
+
+function stopCamera(){
+  if(scanInterval){clearInterval(scanInterval);scanInterval=null;}
+  if(videoStream){videoStream.getTracks().forEach(function(t){t.stop();});videoStream=null;}
+  document.getElementById('scanBox').style.display='block';
+  document.getElementById('videoWrap').style.display='none';
+}
+
+// Show confirmation screen before saving
+function showConfirm(code){
+  code=String(code).trim();
+  if(!code){alert('Enter a barcode number');return;}
+  if(!selected){alert('Select a product first');return;}
+  pendingCode=code;
+  stopCamera();
+  document.getElementById('scannedCode').textContent=code;
+  document.getElementById('confirmProduct').textContent='→ '+selected.name;
+  document.getElementById('confirmBox').style.display='block';
+  document.getElementById('resultBox').style.display='none';
+  document.getElementById('manualInput').value='';
+  // Scroll to confirm box
+  document.getElementById('confirmBox').scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+function retryScann(){
+  pendingCode=null;
+  document.getElementById('confirmBox').style.display='none';
+  startCamera();
+}
+
+function confirmSave(){
+  if(!pendingCode){alert('No barcode to save');return;}
+  if(!selected){alert('Select a product first');return;}
+  var rb=document.getElementById('resultBox');
+  document.getElementById('confirmBox').style.display='none';
+  rb.style.display='block';
+  rb.innerHTML='<div class="result loading">⏳ Saving to Google Sheet...</div>';
+  fetch(WEB_APP_URL+'?action=assignBarcode&row='+selected.row+'&barcode='+encodeURIComponent(pendingCode)+'&model='+encodeURIComponent(selected.model)+'&time='+encodeURIComponent(new Date().toLocaleString()))
+  .then(function(r){return r.json();})
+  .then(function(d){
+    if(d.status==='assigned'){
+      rb.innerHTML='<div class="result ok">✅ Saved Successfully!<br><strong>'+selected.name+'</strong><br><small>Barcode: '+pendingCode+'</small></div>';
+      document.getElementById('badge3').className='step-badge done';
+      document.getElementById('badge3').textContent='✓';
+      selected.barcode=pendingCode;
+      sessionLog.unshift({name:selected.name,model:selected.model,barcode:pendingCode,time:new Date().toLocaleTimeString()});
+      renderLog();
+      document.getElementById('manualInput').value='';
+      pendingCode=null;
+      setTimeout(function(){clearSelection();},2500);
+    } else {
+      rb.innerHTML='<div class="result err">❌ Error: '+JSON.stringify(d)+'</div>';
+    }
+  }).catch(function(){
+    rb.innerHTML='<div class="result err">❌ Failed. Check internet connection.</div>';
+  });
+}
+
+function renderLog(){
+  var el=document.getElementById('logList');
+  if(!sessionLog.length){el.innerHTML='<div class="empty">No scans yet this session</div>';return;}
+  el.innerHTML=sessionLog.map(function(e){
+    return '<div class="log-item"><div class="log-name">✅ '+e.name+'</div><div class="log-sub">'+e.model+' → '+e.barcode+' · '+e.time+'</div></div>';
+  }).join('');
+}
+
+function clearLog(){sessionLog=[];renderLog();}
+</script>
+</body>
+</html>
